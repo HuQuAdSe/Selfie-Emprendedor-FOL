@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notch · Digital Legacy</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=JetBrains+Mono:wght@300;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<style>
+:root {
+    --primary: #22c55e;
+    --primary-bright: #4ade80;
+    --bg: #010409;
+    --glass: rgba(13, 17, 23, 0.85);
+    --neon-blue: #3b82f6;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+
+body {
+    background: var(--bg);
+    color: #f0f6fc;
+    font-family: 'JetBrains Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+}
+
+/* EFECTO CRT SCANLINES */
+body::after {
+    content: " ";
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), 
+                linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+    z-index: 100;
+    background-size: 100% 3px, 3px 100%;
+    pointer-events: none;
+}
+
+#canvas-particles {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    filter: blur(1px);
+}
+
+/* REJILLA DINÁMICA 3D */
+#grid {
+    position: fixed;
+    inset: -100px;
+    background-image: 
+        linear-gradient(rgba(34, 197, 94, 0.1) 1.5px, transparent 1.5px),
+        linear-gradient(90deg, rgba(34, 197, 94, 0.1) 1.5px, transparent 1.5px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(circle at center, black, transparent 85%);
+    transform: perspective(1000px) rotateX(65deg);
+    z-index: -1;
+}
+
+#scenes {
+    position: relative;
+    width: 100%; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    perspective: 3000px;
+}
+
+.scene {
+    position: absolute;
+    width: 90%; max-width: 1100px;
+    padding: clamp(2rem, 5vw, 4.5rem);
+    background: var(--glass);
+    backdrop-filter: blur(30px) saturate(150%);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    border-radius: 4px;
+    opacity: 0; visibility: hidden;
+    transform-style: preserve-3d;
+    box-shadow: 0 0 100px rgba(0,0,0,0.8), inset 0 0 40px rgba(34, 197, 94, 0.05);
+}
+
+/* ELEMENTOS HUD */
+.hud-line {
+    position: absolute;
+    background: var(--primary);
+    opacity: 0.6;
+}
+.line-h { width: 100px; height: 1px; }
+.line-v { width: 1px; height: 100px; }
+
+h1, h2 {
+    font-family: 'Orbitron', sans-serif;
+    color: var(--primary-bright);
+    text-transform: uppercase;
+    letter-spacing: 4px;
+    margin-bottom: 2rem;
+}
+h1 { font-size: clamp(2rem, 7vw, 4.5rem); font-weight: 900; filter: drop-shadow(0 0 15px var(--primary)); }
+h2 { font-size: clamp(1.2rem, 4vw, 2.5rem); border-left: 5px solid var(--primary); padding-left: 20px; }
+
+p {
+    font-size: clamp(0.9rem, 2vw, 1.25rem);
+    line-height: 1.9;
+    margin-bottom: 1.5rem;
+    color: #c9d1d9;
+    font-weight: 300;
+}
+
+video {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--primary);
+    border-radius: 4px;
+    background: black;
+    filter: contrast(1.1) brightness(0.9)
+            drop-shadow(0 0 30px rgba(34, 197, 94, 0.2));
+}
+
+/* CONTROLES TIPO TERMINAL */
+.controls {
+    position: fixed;
+    bottom: 50px; width: 100%;
+    display: flex; justify-content: center; gap: 40px;
+    z-index: 1000;
+}
+.btn-tech {
+    background: rgba(34, 197, 94, 0.05);
+    border: 1px solid var(--primary);
+    color: var(--primary);
+    padding: 18px 45px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.8rem;
+    font-weight: bold;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+    position: relative;
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.btn-tech:hover {
+    background: var(--primary);
+    color: var(--bg);
+    box-shadow: 0 0 40px var(--primary);
+    transform: translateY(-5px);
+}
+
+/* BARRA DE PROGRESO DE NÚCLEO */
+#progress-bar {
+    position: fixed;
+    top: 0; left: 0; height: 8px; width: 0%;
+    background: linear-gradient(90deg, var(--neon-blue), var(--primary), var(--neon-blue));
+    background-size: 200% auto;
+    animation: gradientMove 3s linear infinite;
+    z-index: 1000;
+    box-shadow: 0 0 20px var(--primary);
+}
+
+@keyframes gradientMove { 0% {background-position: 0% 50%} 100% {background-position: 200% 50%} }
+
+footer {
+    position: fixed;
+    bottom: 12px; width: 100%;
+    text-align: center;
+    font-size: 0.65rem;
+    color: rgba(139, 148, 158, 0.4);
+    text-transform: uppercase;
+    letter-spacing: 5px;
+}
+
+/* BOTÓN PANTALLA COMPLETA */
+#fullscreen-btn {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 2000;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: rgba(34, 197, 94, 0.15);
+    border: 2px solid var(--primary);
+    color: var(--primary-bright);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.7;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 15px rgba(34,197,94,0.4);
+}
+
+#fullscreen-btn:hover {
+    opacity: 1;
+    background: var(--primary);
+    color: var(--bg);
+    transform: scale(1.15);
+    box-shadow: 0 0 30px var(--primary);
+}
+
+#fullscreen-btn svg {
+    transition: transform 0.4s ease;
+}
+
+:fullscreen #fullscreen-btn svg,
+:-webkit-full-screen #fullscreen-btn svg {
+    transform: scale(0.85) rotate(45deg);
+}
+</style>
+</head>
+<body>
+
+<canvas id="canvas-particles"></canvas>
+<div id="grid"></div>
+<div id="progress-bar"></div>
+
+<div id="scenes">
+  <div class="scene">
+    <div class="hud-line line-h" style="top:0; left:0"></div><div class="hud-line line-v" style="top:0; left:0"></div>
+    <h1>Selfie Emprendedor</h1>
+    <h2>Markus Persson · Notch</h2>
+    <p>Trabajo sobre el creador de Minecraft y su trayectoria como emprendedor tecnológico.</p>
+  </div>
+
+  <div class="scene">
+    <h2>Introducción</h2>
+    <p>En esta presentación voy a hablar sobre Markus Persson, más conocido como Notch, el creador del videojuego Minecraft.</p>
+    <p>He elegido a este emprendedor porque representa muy bien el emprendimiento en el sector tecnológico y del desarrollo de software, un ámbito muy relacionado con mis estudios.</p>
+  </div>
+
+  <div class="scene">
+    <h2>Objetivo de la entrevista</h2>
+    <p>A través de esta entrevista se analizan sus antecedentes, cómo surgió la idea de Minecraft, el proceso de creación de la empresa Mojang, la evolución del proyecto y los resultados obtenidos, tanto positivos como negativos.</p>
+    <p>A continuación, veremos un breve vídeo en el que se recogen las respuestas basadas en entrevistas y declaraciones públicas del propio Notch.</p>
+  </div>
+
+ <div class="scene">
+  <h2>Visionado del vídeo</h2>
+  
+  <div style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; max-width: 100%; background: black; border: 1px solid var(--primary); border-radius: 4px; box-shadow: 0 0 30px rgba(34, 197, 94, 0.2);">
+    <iframe 
+      src="https://drive.google.com/file/d/10TLMhzOURkkA1ejUHEKCbEi2UWKwX84g/preview" 
+      style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"
+      frameborder="0" 
+      allowfullscreen
+      allow="autoplay; encrypted-media"
+    ></iframe>
+  </div>
+  
+  <p style="font-size: 0.9rem; margin-top: 1rem; opacity: 0.7; text-align: center;">
+    Reproduce el vídeo de la entrevista a Notch (cargado desde Google Drive)
+  </p>
+</div>
+
+  <div class="scene">
+    <h2>Resumen de preguntas y respuestas</h2>
+    <p>En la entrevista, Markus Persson explica que desde muy joven mostró interés por la programación y los videojuegos, aprendiendo de forma autodidacta y trabajando posteriormente como programador en empresas del sector, lo que le dio la experiencia necesaria para emprender.</p>
+    <p>También destaca que, para él, un emprendedor debe ser curioso, perseverante y creativo, y no tener miedo a cometer errores, ya que forman parte del aprendizaje.</p>
+    <p>La idea de Minecraft surgió como un proyecto personal en su tiempo libre, inspirado en otros juegos, con el objetivo de crear una experiencia sencilla pero con total libertad para el jugador.</p>
+  </div>
+
+  <div class="scene">
+    <h2>Resultados del proyecto</h2>
+    <p>Cuando el proyecto empezó a crecer, decidió dejar su trabajo y fundar la empresa Mojang para poder desarrollar el juego de forma profesional.</p>
+    <p>Con el paso del tiempo, Minecraft evolucionó hasta convertirse en un fenómeno mundial, expandiéndose a múltiples plataformas y contando con una comunidad muy activa.</p>
+    <p>En cuanto a los resultados, el proyecto fue un gran éxito tanto a nivel económico como social, llegando incluso al ámbito educativo, aunque también supuso una gran presión personal para su creador.</p>
+    <p>Finalmente, tras la venta de Mojang a Microsoft, Notch decidió dar un paso atrás y centrarse en su vida personal, manteniendo la programación como una actividad creativa sin la presión de un gran proyecto empresarial.</p>
+  </div>
+
+  <div class="scene">
+    <div class="hud-line line-h" style="bottom:0; right:0"></div><div class="hud-line line-v" style="bottom:0; right:0"></div>
+    <h2>Conclusión</h2>
+    <p>Para concluir, la historia de Markus Persson demuestra que una idea sencilla, unida a la pasión por la tecnología y la constancia, puede convertirse en un proyecto de éxito mundial.</p>
+    <p>Su experiencia refleja la importancia de la creatividad, el aprendizaje continuo y la capacidad de adaptación en el emprendimiento digital.</p>
+    <p>Además, su caso también nos enseña que el éxito no solo se mide en términos económicos, sino también en el equilibrio personal y la satisfacción con el trabajo realizado.</p>
+  </div>
+
+  <!-- ESCENA FINAL -->
+  <div class="scene">
+    <div class="hud-line line-h" style="top:0; left:0"></div>
+    <div class="hud-line line-v" style="top:0; left:0"></div>
+    
+    <h1>TRANSMISIÓN FINALIZADA</h1>
+    <h2>LEGADO DIGITAL REGISTRADO</h2>
+    
+    <p style="font-size: 1.4rem; margin: 2.5rem 0; color: var(--primary-bright); text-shadow: 0 0 20px var(--primary);">
+      Muchas gracias por tu atención.<br>
+      Notch · Digital Legacy – compilado el 2026
+    </p>
+    
+    <p style="font-size: 1.1rem; max-width: 720px; margin: 0 auto; opacity: 0.9;">
+      "Un mundo no se construye solo con bloques,<br>
+      sino con la curiosidad y la voluntad de crear algo nuevo."
+    </p>
+
+    <div class="hud-line line-h" style="bottom:0; right:0"></div>
+    <div class="hud-line line-v" style="bottom:0; right:0"></div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn-tech" id="prev">&lt; SOURCE_PREV</button>
+  <button class="btn-tech" id="next">SOURCE_NEXT &gt;</button>
+</div>
+
+<footer>
+    ESTADO: NÚCLEO ESTABLE // Sergio Adrián Quicaño Huapaya // DAM_02
+</footer>
+
+<!-- BOTÓN PANTALLA COMPLETA -->
+<button id="fullscreen-btn" title="Pantalla completa / Salir">
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+  </svg>
+</button>
+
+<script>
+const scenes = document.querySelectorAll('.scene');
+let current = 0;
+
+// SISTEMA DE PARTÍCULAS "VOID"
+const canvas = document.getElementById('canvas-particles');
+const ctx = canvas.getContext('2d');
+let particles = [];
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.onresize = resize; resize();
+
+class Star {
+    constructor() { this.init(); }
+    init() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.z = Math.random() * canvas.width;
+        this.size = 1.5;
+    }
+    update() {
+        this.z -= 4;
+        if(this.z <= 0) this.init();
+    }
+    draw() {
+        let px = (this.x - canvas.width/2) * (canvas.width/this.z) + canvas.width/2;
+        let py = (this.y - canvas.height/2) * (canvas.width/this.z) + canvas.height/2;
+        let s = this.size * (canvas.width/this.z);
+        ctx.fillStyle = `rgba(74, 222, 128, ${1 - this.z/canvas.width})`;
+        ctx.fillRect(px, py, s, s);
+    }
+}
+
+for(let i=0; i<400; i++) particles.push(new Star());
+function animate() {
+    ctx.fillStyle = 'rgba(1, 4, 9, 0.3)';
+    ctx.fillRect(0,0,canvas.width, canvas.height);
+    particles.forEach(p => { p.update(); p.draw(); });
+    requestAnimationFrame(animate);
+}
+animate();
+
+// GSAP: TRANSICIÓN DE "SISTEMA OPERATIVO"
+gsap.set(scenes, { opacity: 0, visibility: 'hidden', scale: 0.5, z: -1000 });
+gsap.set(scenes[0], { opacity: 1, visibility: 'visible', scale: 1, z: 0 });
+
+function showScene(i) {
+    if (i < 0 || i >= scenes.length || i === current) return;
+    
+    const out = scenes[current];
+    const incoming = scenes[i];
+
+    // Out: Descomposición 3D
+    gsap.to(out, {
+        opacity: 0, scale: 1.5, z: 1000, 
+        rotateX: i > current ? -20 : 20,
+        duration: 0.7, ease: "power4.in",
+        onComplete: () => out.style.visibility = 'hidden'
+    });
+
+    // In: Compilación desde el vacío
+    incoming.style.visibility = 'visible';
+    gsap.fromTo(incoming, 
+        { opacity: 0, scale: 0.2, z: -2000, rotateX: i > current ? 20 : -20 },
+        { opacity: 1, scale: 1, z: 0, rotateX: 0, duration: 1, ease: "expo.out", delay: 0.1 }
+    );
+
+    current = i;
+    gsap.to('#progress-bar', { width: ((current + 1)/scenes.length)*100 + '%', duration: 0.8 });
+}
+
+document.getElementById('next').onclick = () => showScene(current + 1);
+document.getElementById('prev').onclick = () => showScene(current - 1);
+document.addEventListener('keydown', e => {
+    if(e.key === 'ArrowRight') showScene(current+1);
+    if(e.key === 'ArrowLeft') showScene(current-1);
+});
+
+// PARALLAX SUTIL
+document.addEventListener('mousemove', (e) => {
+    const x = (e.clientX / window.innerWidth - 0.5) * 30;
+    const y = (e.clientY / window.innerHeight - 0.5) * 30;
+    gsap.to("#grid", { x: x, y: y, duration: 2 });
+});
+
+// BOTÓN DE PANTALLA COMPLETA
+const fsBtn = document.getElementById('fullscreen-btn');
+
+fsBtn.addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(err => {
+      console.log(`Error al entrar en pantalla completa: ${err}`);
+    });
+  } else {
+    document.exitFullscreen();
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  fsBtn.style.opacity = document.fullscreenElement ? '0.85' : '0.7';
+});
+</script>
+</body>
+</html>
